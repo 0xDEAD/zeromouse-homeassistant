@@ -2,6 +2,8 @@
 pytest-homeassistant-custom-component==0.13.375
 # The integration depends on "frontend"; same version as Home Assistant 2026.10.4
 home-assistant-frontend==20260930.5
+# Same as manifest.json: imported directly, not only through pycognito
+botocore>=1.42.0
 pycognito>=2024.5.1
 mypy==2.4.0
 ruff==0.17.2

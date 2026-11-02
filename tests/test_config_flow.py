@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from http import HTTPStatus
 from unittest.mock import MagicMock
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.typing import ClientSessionGenerator
 
 from custom_components.zeromouse.api import ZeroMouseApiError, ZeroMouseAuthError
 from custom_components.zeromouse.const import DOMAIN
@@ -13,6 +15,7 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.setup import async_setup_component
 
 from .conftest import OWNER_ID
 
@@ -41,6 +44,29 @@ async def test_user_error_then_recover(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {CONF_EMAIL: "a@b.c", CONF_PASSWORD: "good"}
+
+
+async def test_form_reaches_the_browser(
+    hass: HomeAssistant, mock_api: MagicMock, hass_client: ClientSessionGenerator
+) -> None:
+    """Test the form through the HTTP API, as the frontend loads it.
+
+    Home Assistant converts the voluptuous form for the browser (with probatio
+    from 2026.9 on); a form it cannot convert fails only here.
+    """
+    # Like at startup: views are registered before the HTTP server starts
+    assert await async_setup_component(hass, DOMAIN, {})
+    assert await async_setup_component(hass, "config", {})
+    client = await hass_client()
+    resp = await client.post("/api/config/config_entries/flow", json={"handler": DOMAIN})
+    assert resp.status == HTTPStatus.OK
+    data = await resp.json()
+    assert data["type"] == "form"
+    assert [(f["name"], f["required"]) for f in data["data_schema"]] == [
+        (CONF_EMAIL, True),
+        (CONF_PASSWORD, True),
+    ]
+    assert data["data_schema"][1]["selector"]["text"]["type"] == "password"
 
 
 async def test_already_configured(

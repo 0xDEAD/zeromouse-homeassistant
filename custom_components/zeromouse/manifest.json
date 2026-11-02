@@ -4,10 +4,16 @@
   "after_dependencies": [
     "recorder"
   ],
+  "categories": [
+    "pets"
+  ],
   "codeowners": [
     "@JoergWall"
   ],
   "config_flow": true,
+  "connectivity": [
+    "cloud"
+  ],
   "dependencies": [
     "frontend",
     "http"
@@ -20,7 +26,8 @@
     "pycognito"
   ],
   "requirements": [
+    "botocore>=1.42.0",
     "pycognito>=2024.5.1"
   ],
-  "version": "0.4.0"
+  "version": "0.4.1"
 }

@@ -103,7 +103,8 @@ setups were tested with real events. Feedback is welcome.
 
 ## Requirements
 
-- Home Assistant **2026.8** or newer (tested with 2026.9 and 2026.10).
+- Home Assistant **2026.8** or newer (tested with 2026.8 to 2026.10, checked against the
+  2026.11 beta).
 - A ZeroMOUSE account (email and password) with at least one device set up in the app.
   Accounts that require multi-factor authentication are not supported.
 - Internet access from Home Assistant to the ZeroMOUSE cloud (AWS, region
@@ -117,17 +118,14 @@ setups were tested with real events. Feedback is welcome.
 
 [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=JoergWall&repository=zeromouse-homeassistant&category=integration)
 
-The button opens ZeroMOUSE in HACS or, from Home Assistant 2026.11 on, in the
-Marketplace. To add the repository by hand:
+ZeroMOUSE is part of the HACS default catalog, which the Marketplace of Home Assistant
+2026.11 uses as well. The button opens it directly.
 
-1. Home Assistant 2026.10 and older: in HACS open ⋮ → *Custom repositories* and add
-   `https://github.com/JoergWall/zeromouse-homeassistant` with the category *Integration*.
-   Home Assistant 2026.11 and newer: open *Settings → Marketplace*, choose *Add from link*
-   (top right) and enter `JoergWall/zeromouse-homeassistant`. The Marketplace needs a
-   GitHub connection for repositories outside its default catalog.
-2. Open **ZeroMOUSE**, download it and restart Home Assistant.
-
-Step 1 is no longer needed once ZeroMOUSE is listed in the default catalog.
+- Home Assistant 2026.10 and older: search for **ZeroMOUSE** in HACS, download it and
+  restart Home Assistant.
+- Home Assistant 2026.11 and newer: open *Settings → Marketplace*, search for
+  **ZeroMOUSE** and install it. The setup starts right away, without a restart. Reload
+  the browser page afterwards, so that the dashboard cards are available.
 
 ### Manual
 

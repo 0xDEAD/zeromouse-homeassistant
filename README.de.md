@@ -107,7 +107,8 @@ willkommen.
 
 ## Voraussetzungen
 
-- Home Assistant **2026.8** oder neuer (getestet mit 2026.9 und 2026.10).
+- Home Assistant **2026.8** oder neuer (getestet mit 2026.8 bis 2026.10, geprüft gegen die
+  Beta von 2026.11).
 - Ein ZeroMOUSE-Konto (E-Mail und Passwort) mit mindestens einem in der App
   eingerichteten Gerät. Konten mit Zwei-Faktor-Anmeldung werden nicht unterstützt.
 - Internetzugang von Home Assistant zur ZeroMOUSE-Cloud (AWS, Region `eu-central-1`).
@@ -121,18 +122,14 @@ willkommen.
 
 [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=JoergWall&repository=zeromouse-homeassistant&category=integration)
 
-Der Knopf öffnet ZeroMOUSE in HACS bzw. ab Home Assistant 2026.11 im Marketplace. Von
-Hand:
+ZeroMOUSE ist im Standardkatalog von HACS, den auch der Marketplace von Home Assistant
+2026.11 nutzt. Der Knopf öffnet es direkt.
 
-1. Bis Home Assistant 2026.10: in HACS ⋮ → *Benutzerdefinierte Repositories* öffnen und
-   `https://github.com/JoergWall/zeromouse-homeassistant` mit der Kategorie *Integration*
-   hinzufügen. Ab Home Assistant 2026.11: *Einstellungen → Marketplace*, oben rechts
-   *Add from link* wählen und `JoergWall/zeromouse-homeassistant` eingeben. Für
-   Repositories außerhalb des Standardkatalogs braucht der Marketplace eine
-   GitHub-Verbindung.
-2. **ZeroMOUSE** öffnen, herunterladen und Home Assistant neu starten.
-
-Sobald ZeroMOUSE im Standardkatalog steht, entfällt Schritt 1.
+- Bis Home Assistant 2026.10: in HACS nach **ZeroMOUSE** suchen, herunterladen und Home
+  Assistant neu starten.
+- Ab Home Assistant 2026.11: *Einstellungen → Marketplace* öffnen, nach **ZeroMOUSE**
+  suchen und installieren. Die Einrichtung startet sofort, ohne Neustart. Danach die
+  Browserseite neu laden, damit die Dashboard-Karten verfügbar sind.
 
 ### Manuell
 

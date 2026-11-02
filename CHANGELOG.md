@@ -5,6 +5,22 @@ All notable changes to this project. The version matches `version` in
 (`vX.Y.Z`). 0.4.0 is the first public release; 0.1.0 to 0.3.0 were private test
 versions without releases.
 
+## 0.4.1 – 2026-11-04
+
+### Changed
+- `manifest.json` declares `botocore`, which the integration imports directly; until now
+  it only came along with `pycognito`. Thanks to @frenck for the review.
+- `manifest.json` names the category *Pets* and the connectivity *Cloud* for the
+  Marketplace of Home Assistant 2026.11.
+- ZeroMOUSE is in the HACS default catalog; the README no longer asks to add a custom
+  repository and explains the install from the Marketplace of Home Assistant 2026.11.
+
+### Tested
+- Home Assistant 2026.8.0 and 2026.10.4 (full test suite), 2026.11.0b3 and 2026.11.0b4.
+- New tests: every imported package is declared in the manifest, `botocore` stays out of
+  the debug-logging loggers, and the setup form survives Home Assistant's conversion for
+  the browser.
+
 ## 0.4.0 – 2026-10-26
 
 First public release.
