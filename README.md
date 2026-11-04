@@ -16,6 +16,22 @@ cat flap reports to Home Assistant.
 > manufacturer can change the backend at any time, which may break the integration
 > without notice. Use at your own risk.
 
+## Screenshots
+
+Both examples come from a real dashboard (in German). The user has two cats, **Willi** and
+**Maja**, whose passages a Sure Petcare flap reports to Home Assistant.
+
+![Timeline card: one row per day and one marker per event, showing Willi, Maja or an unknown cat, green for no prey, red for prey and orange for inconclusive](docs/images/timeline.webp)
+
+*Timeline card (`custom:zeromouse-timeline-card`) with an own icon per cat: who came when,
+with or without prey. A white cat means that no cat flap passage matched the event.*
+
+![Event gallery card filtered on "Prey detected", showing the pictures of each event, the matched cat and the Wrong, Right and Delete buttons](docs/images/gallery-prey-filter.webp)
+
+*Event gallery card (`custom:zeromouse-events-card`), filtered on* Prey detected *(the badge
+on the filter button): the pictures of each event play as an animation, with the matched
+cat and the* Wrong / Right / Delete *buttons. The Halloween frames are added by ZeroMOUSE.*
+
 ---
 
 ## Contents
@@ -269,7 +285,8 @@ to add a resource. Both work without any cat flap configuration.
 ### Event gallery: `custom:zeromouse-events-card`
 
 Shows events like the app: the pictures of each event play as an animation (click to
-pause), below them the classification, the device, the time and, if configured, the cat.
+pause), below them the classification, the device, the time and, if configured, the cat
+(see the [screenshot](#screenshots)).
 
 - **Filter** button with the app's filters: *No prey detected*, *Prey detected*,
   *Inconclusive*, *Hand detected*, *Leaving detected*, *Show favorites only* and *Reset*.
@@ -316,7 +333,8 @@ One row per day and one round marker for every event with the result *no prey*,
 *prey* or *inconclusive*, grouped like the app (see [Classifications](#classifications);
 hand and leaving events are left out). The
 marker's background shows the **result** (green = no prey, red = prey, orange =
-inconclusive); with cat matching it also shows **who** it was, in one lane per cat.
+inconclusive); with cat matching it also shows **who** it was, in one lane per cat (see
+the [screenshot](#screenshots)).
 
 ```yaml
 type: custom:zeromouse-timeline-card

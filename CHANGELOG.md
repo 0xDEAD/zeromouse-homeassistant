@@ -5,6 +5,11 @@ All notable changes to this project. The version matches `version` in
 (`vX.Y.Z`). 0.4.0 is the first public release; 0.1.0 to 0.3.0 were private test
 versions without releases.
 
+## Unreleased
+
+### Documentation
+- Screenshots of both dashboard cards in the README.
+
 ## 0.4.1 – 2026-11-04
 
 ### Changed

@@ -16,6 +16,24 @@ Ereignisse mit den Durchgängen abgleicht, die deine Katzenklappe an Home Assist
 > rekonstruiert (siehe [API.md](API.md)). Der Hersteller kann das Backend jederzeit ändern,
 > wodurch die Integration ohne Vorwarnung ausfallen kann. Nutzung auf eigenes Risiko.
 
+## Screenshots
+
+Beide Beispiele stammen aus einem echten Dashboard. Der Nutzer hat zwei Katzen, **Willi**
+und **Maja**, deren Durchgänge eine Sure-Petcare-Klappe an Home Assistant meldet.
+
+![Zeitleiste: eine Zeile pro Tag und ein Marker pro Ereignis mit Willi, Maja oder einer unbekannten Katze, grün für keine Beute, rot für Beute und orange für nicht entscheidbar](docs/images/timeline.webp)
+
+*Zeitleiste (`custom:zeromouse-timeline-card`) mit eigenem Icon pro Katze: wer kam wann,
+mit oder ohne Beute. Eine weiße Katze bedeutet, dass kein Durchgang der Katzenklappe zum
+Ereignis passte.*
+
+![Ereignis-Galerie, gefiltert auf „Beute erkannt“, mit den Bildern jedes Ereignisses, der zugeordneten Katze und den Knöpfen Falsch, Richtig und Löschen](docs/images/gallery-prey-filter.webp)
+
+*Ereignis-Galerie (`custom:zeromouse-events-card`), gefiltert auf* Beute erkannt *(die
+Zahl am Filter-Knopf): Die Bilder jedes Ereignisses laufen als Animation, dazu die
+zugeordnete Katze und die Knöpfe* Falsch / Richtig / Löschen*. Die Halloween-Rahmen fügt
+ZeroMOUSE selbst hinzu.*
+
 ---
 
 ## Inhalt
@@ -274,7 +292,7 @@ Ressource musst du nicht anlegen. Beide funktionieren auch ohne Katzenklappe.
 
 Zeigt Ereignisse wie die App: Die Bilder jedes Ereignisses laufen als Animation (Klick
 pausiert), darunter stehen Klassifikation, Gerät, Uhrzeit und, falls eingerichtet, die
-Katze.
+Katze (siehe [Screenshot](#screenshots)).
 
 - **Filter**-Knopf mit den Filtern der App: *Keine Beute erkannt*, *Beute erkannt*,
   *Nicht entscheidbar*, *Hand erkannt*, *Rausgehen erkannt*, *Nur Favoriten anzeigen* und
@@ -322,7 +340,7 @@ Eine Zeile pro Tag und ein runder Marker für jedes Ereignis mit dem Ergebnis *K
 *Beute* oder *Nicht entscheidbar*, gruppiert wie in der App (siehe
 [Klassifikationen](#klassifikationen); Hand- und Rausgehen-Ereignisse fehlen). Der Hintergrund zeigt das **Ergebnis** (grün = keine Beute, rot =
 Beute, orange = nicht entscheidbar); mit Katzen-Zuordnung zeigt er außerdem, **wer** es
-war, in einer Spur pro Katze.
+war, in einer Spur pro Katze (siehe [Screenshot](#screenshots)).
 
 ```yaml
 type: custom:zeromouse-timeline-card
