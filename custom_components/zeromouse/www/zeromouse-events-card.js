@@ -50,6 +50,9 @@ const LABELS = {
     reset: "Zurücksetzen",
     failed: "Aktion fehlgeschlagen",
     pause: "Animation anhalten oder fortsetzen",
+    prev_event: "Vorheriges Ereignis",
+    next_event: "Nächstes Ereignis",
+    close: "Schließen",
   },
   en: {
     prey: "Prey detected",
@@ -82,6 +85,9 @@ const LABELS = {
     reset: "Reset",
     failed: "Action failed",
     pause: "pause or resume the animation",
+    prev_event: "Previous event",
+    next_event: "Next event",
+    close: "Close",
   },
 };
 
@@ -182,6 +188,147 @@ function correlateParams(cfg) {
   }
   return params;
 }
+
+/* ------------------------------------------------------------------------ */
+/* One event: shared by the gallery tiles and the timeline dialog            */
+/* ------------------------------------------------------------------------ */
+
+function imageUrl(e, idx) {
+  return `/api/zeromouse/image/${encodeURIComponent(e.entry_id)}/${encodeURIComponent(
+    e.device_id
+  )}/${encodeURIComponent(e.event_id)}/${encodeURIComponent(idx)}`;
+}
+
+// Picture indexes in display order and the one to start with (the title picture)
+function frameOrder(e) {
+  const order = (e.images || []).length
+    ? [...e.images]
+    : e.title_image != null
+      ? [e.title_image]
+      : [];
+  return { order, start: Math.max(0, order.indexOf(e.title_image)) };
+}
+
+// Title like the app: by group ("early" is "No prey detected" there)
+function eventLabel(t, e) {
+  const group = e.group || "undecidable";
+  return {
+    label: t[group] || group,
+    icon: ICONS[group] || "mdi:cat",
+    color: COLORS[group] || "var(--secondary-text-color)",
+  };
+}
+
+// `view` = { t, hass, language, config } of the card that shows the event
+function renderEventHead(view, e) {
+  const { label, icon, color } = eventLabel(view.t, e);
+  const when = e.time ? formatTime(view.hass, view.language, e.time, false) : "";
+  return `<div class="title"><ha-icon icon="${icon}" style="color:${color}"></ha-icon>
+            <span>${esc(label)}</span></div>
+          <div class="meta">${esc(e.device_name)} | ${esc(when)}</div>`;
+}
+
+function renderMatch(view, e) {
+  const { t, config } = view;
+  if (!config.correlate.length && !e.match) return "";
+  const m = e.match;
+  if (!m) return `<div class="corr none">${esc(t.none)}</div>`;
+  const source = config.correlate.find(
+    (c) => (m.entity_id && c.entity === m.entity_id) || (c.name || c.entity) === m.name
+  );
+  const dot = `<span class="dot" style="background:${esc(source?.color || "var(--primary-color)")}"></span>`;
+  if (m.method === "zeromouse") {
+    return `<div class="corr">${dot}<b>${esc(m.name)}</b> · ${esc(t.by_zeromouse)}</div>`;
+  }
+  const dir = m.direction === "out" ? ` ${esc(t.left)}` : m.direction === "in" ? ` ${esc(t.in)}` : "";
+  const sign = m.delta >= 0 ? "+" : "−";
+  return `<div class="corr">${dot}<b>${esc(m.name)}</b>${dir} · ${esc(
+    config.flap_name || t.flap
+  )} ${esc(formatTime(view.hass, view.language, m.time, true))} (${sign}${Math.round(
+    Math.abs(m.delta)
+  )} s)</div>`;
+}
+
+// Wrong / Right / Delete, or the confirmation that replaces them
+function renderActions(view, e, pending, notice) {
+  const t = view.t;
+  if (!view.config.show_actions || !e.ha_device_id) return "";
+  const note = notice ? `<div class="notice">${esc(notice)}</div>` : "";
+  if (pending === "confirm-wrong" || pending === "confirm-delete") {
+    const action = pending.slice(8);
+    return `<div class="confirm" data-event="${esc(e.event_id)}" data-action="${action}">
+        ${esc(action === "delete" ? t.confirm_delete : t.confirm_wrong)}
+        <div class="row"><button class="no">${esc(t.cancel)}</button>
+        <button class="yes" data-action="${action}">${esc(action === "delete" ? t.delete : t.wrong)}</button></div>
+      </div>${note}`;
+  }
+  const busy = pending === "busy" ? "disabled" : "";
+  const btn = (action, icon, label, cls, pressed) =>
+    `<button class="act ${cls}" data-action="${action}" data-event="${esc(e.event_id)}" ${busy}
+         aria-label="${esc(label)}"${pressed === undefined ? "" : ` aria-pressed="${pressed}"`}
+         ${pressed ? `title="${esc(t.unrate)}"` : ""}>
+         <span class="circle"><ha-icon icon="${icon}"></ha-icon></span>${esc(label)}</button>`;
+  return `<div class="actions">
+      ${btn("wrong", "mdi:close", t.wrong, e.rating === "incorrect" ? "on-wrong" : "", e.rating === "incorrect")}
+      ${btn("right", "mdi:check", t.right, e.rating === "correct" ? "on-right" : "", e.rating === "correct")}
+      ${btn("delete", "mdi:delete-outline", t.delete, "")}
+    </div>${note}`;
+}
+
+// What a tap on Wrong / Right / Delete does. Like the app, tapping the active
+// rating again removes it; reporting "wrong" and deleting ask first.
+function actionPlan(e, action) {
+  const target = { right: "correct", wrong: "incorrect" }[action];
+  const rating = target && e.rating === target ? "none" : target;
+  return { rating, confirm: action === "delete" || (action === "wrong" && rating !== "none") };
+}
+
+async function runAction(hass, e, action, rating) {
+  if (action === "delete") {
+    await hass.callService("zeromouse", "delete_event", {
+      device_id: e.ha_device_id,
+      event_id: e.event_id,
+    });
+  } else {
+    await hass.callService("zeromouse", "rate_event", {
+      device_id: e.ha_device_id,
+      event_id: e.event_id,
+      rating,
+    });
+    e.rating = rating === "none" ? null : rating;
+  }
+}
+
+// Styles of the event details (title, match, buttons), used by both cards
+const EVENT_CSS = `
+        button { font: inherit; color: inherit; }
+        .count { position: absolute; right: 8px; bottom: 8px; font-size: 12px;
+                 color: #fff; background: rgba(0,0,0,.45); border-radius: 8px;
+                 padding: 1px 6px; font-variant-numeric: tabular-nums; }
+        .paused .count::after { content: " ❚❚"; }
+        .fav { position: absolute; right: 8px; top: 8px; color: #fff;
+               filter: drop-shadow(0 0 2px rgba(0,0,0,.6)); }
+        .title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+        .title ha-icon { --mdc-icon-size: 22px; }
+        .meta { color: var(--secondary-text-color); font-size: 13px; margin-top: 2px; }
+        .corr { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
+        .corr.none { color: var(--secondary-text-color); }
+        .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+        .actions { display: flex; gap: 14px; margin-top: 10px; }
+        .act { display: flex; flex-direction: column; align-items: center; gap: 3px; border: none;
+               background: none; cursor: pointer; color: var(--secondary-text-color); font-size: 12px; padding: 0; }
+        .act .circle { width: 36px; height: 36px; border-radius: 50%; display: flex;
+                       align-items: center; justify-content: center;
+                       background: var(--card-background-color, #fff); }
+        .act.on-wrong .circle { background: var(--error-color, #db4437); color: #fff; }
+        .act.on-right .circle { background: var(--success-color, #43a047); color: #fff; }
+        .act:disabled { opacity: .5; cursor: default; }
+        .confirm { margin-top: 10px; font-size: 13px; }
+        .confirm .row { display: flex; gap: 8px; margin-top: 6px; }
+        .confirm button { flex: 1; padding: 6px; border-radius: 8px; border: none; cursor: pointer;
+                          background: var(--card-background-color, #fff); }
+        .confirm button.yes { background: var(--error-color, #db4437); color: #fff; }
+        .notice { color: var(--error-color, #db4437); font-size: 12px; margin-top: 6px; }`;
 
 /* ------------------------------------------------------------------------ */
 /* Event gallery                                                             */
@@ -484,18 +631,8 @@ class ZeroMouseEventsCard extends HTMLElement {
     this._queue = this._queue.filter((job) => job.id !== id);
   }
 
-  _imageUrl(e, idx) {
-    return `/api/zeromouse/image/${encodeURIComponent(e.entry_id)}/${encodeURIComponent(
-      e.device_id
-    )}/${encodeURIComponent(e.event_id)}/${encodeURIComponent(idx)}`;
-  }
-
   _frameState(e) {
-    const order = (e.images || []).length
-      ? [...e.images]
-      : e.title_image != null
-        ? [e.title_image]
-        : [];
+    const { order, start } = frameOrder(e);
     const key = JSON.stringify([order, e.title_image]);
     let st = this._frames.get(e.event_id);
     if (st && st.key !== key) {
@@ -506,9 +643,9 @@ class ZeroMouseEventsCard extends HTMLElement {
     if (!st) {
       st = {
         key,
-        urls: order.map((idx) => this._imageUrl(e, idx)),
+        urls: order.map((idx) => imageUrl(e, idx)),
         slots: new Array(order.length).fill(null),
-        pos: Math.max(0, order.indexOf(e.title_image)),
+        pos: start,
         paused: !!this._reducedMotion,
         visible: false,
         queued: false,
@@ -628,10 +765,7 @@ class ZeroMouseEventsCard extends HTMLElement {
 
   async _act(e, action) {
     const t = this._t;
-    // Like the app: tapping the active rating again removes it
-    const target = { right: "correct", wrong: "incorrect" }[action];
-    const rating = target && e.rating === target ? "none" : target;
-    const confirm = action === "delete" || (action === "wrong" && rating !== "none");
+    const { rating, confirm } = actionPlan(e, action);
     if (this._config.confirm !== false && confirm) {
       if (this._pending[e.event_id] !== `confirm-${action}`) {
         this._pending[e.event_id] = `confirm-${action}`;
@@ -644,19 +778,9 @@ class ZeroMouseEventsCard extends HTMLElement {
     this._pending[e.event_id] = "busy";
     this._render();
     try {
+      await runAction(this._hass, e, action, rating);
       if (action === "delete") {
-        await this._hass.callService("zeromouse", "delete_event", {
-          device_id: e.ha_device_id,
-          event_id: e.event_id,
-        });
         this._setEvents(this._events.filter((x) => x.event_id !== e.event_id));
-      } else {
-        await this._hass.callService("zeromouse", "rate_event", {
-          device_id: e.ha_device_id,
-          event_id: e.event_id,
-          rating,
-        });
-        e.rating = rating === "none" ? null : rating;
       }
       delete this._notice[e.event_id];
     } catch (err) {
@@ -754,7 +878,7 @@ class ZeroMouseEventsCard extends HTMLElement {
         ha-card { padding: 16px; }
         .header { display: flex; align-items: center; justify-content: space-between;
                   font-size: 20px; font-weight: 500; margin: 0 0 12px; min-height: 36px; }
-        button { font: inherit; color: inherit; }
+${EVENT_CSS}
         .filter-btn { position: relative; border: none; background: none; cursor: pointer;
                       padding: 6px; border-radius: 50%; color: var(--secondary-text-color); }
         .filter-btn.active { color: var(--primary-color); }
@@ -787,34 +911,7 @@ class ZeroMouseEventsCard extends HTMLElement {
         .media img { width: 100%; height: 100%; object-fit: cover; display: block;
                      opacity: 0; transition: opacity .2s; }
         .media img.ready { opacity: 1; }
-        .count { position: absolute; right: 8px; bottom: 8px; font-size: 12px;
-                 color: #fff; background: rgba(0,0,0,.45); border-radius: 8px;
-                 padding: 1px 6px; font-variant-numeric: tabular-nums; }
-        .paused .count::after { content: " ❚❚"; }
-        .fav { position: absolute; right: 8px; top: 8px; color: #fff;
-               filter: drop-shadow(0 0 2px rgba(0,0,0,.6)); }
         .info { padding: 10px 12px 12px; }
-        .title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
-        .title ha-icon { --mdc-icon-size: 22px; }
-        .meta { color: var(--secondary-text-color); font-size: 13px; margin-top: 2px; }
-        .corr { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
-        .corr.none { color: var(--secondary-text-color); }
-        .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-        .actions { display: flex; gap: 14px; margin-top: 10px; }
-        .act { display: flex; flex-direction: column; align-items: center; gap: 3px; border: none;
-               background: none; cursor: pointer; color: var(--secondary-text-color); font-size: 12px; padding: 0; }
-        .act .circle { width: 36px; height: 36px; border-radius: 50%; display: flex;
-                       align-items: center; justify-content: center;
-                       background: var(--card-background-color, #fff); }
-        .act.on-wrong .circle { background: var(--error-color, #db4437); color: #fff; }
-        .act.on-right .circle { background: var(--success-color, #43a047); color: #fff; }
-        .act:disabled { opacity: .5; cursor: default; }
-        .confirm { margin-top: 10px; font-size: 13px; }
-        .confirm .row { display: flex; gap: 8px; margin-top: 6px; }
-        .confirm button { flex: 1; padding: 6px; border-radius: 8px; border: none; cursor: pointer;
-                          background: var(--card-background-color, #fff); }
-        .confirm button.yes { background: var(--error-color, #db4437); color: #fff; }
-        .notice { color: var(--error-color, #db4437); font-size: 12px; margin-top: 6px; }
         .more { display: flex; flex-direction: column; align-items: center; justify-content: center;
                 gap: 8px; min-height: 200px; border-radius: 16px; cursor: pointer;
                 border: 2px dashed var(--divider-color); background: none;
@@ -860,64 +957,17 @@ class ZeroMouseEventsCard extends HTMLElement {
     </div>`;
   }
 
-  _renderMatch(e) {
-    const t = this._t;
-    if (!this._config.correlate.length && !e.match) return "";
-    const m = e.match;
-    if (!m) return `<div class="corr none">${esc(t.none)}</div>`;
-    const source = this._config.correlate.find(
-      (c) => (m.entity_id && c.entity === m.entity_id) || (c.name || c.entity) === m.name
-    );
-    const dot = `<span class="dot" style="background:${esc(source?.color || "var(--primary-color)")}"></span>`;
-    if (m.method === "zeromouse") {
-      return `<div class="corr">${dot}<b>${esc(m.name)}</b> · ${esc(t.by_zeromouse)}</div>`;
-    }
-    const dir = m.direction === "out" ? ` ${esc(t.left)}` : m.direction === "in" ? ` ${esc(t.in)}` : "";
-    const sign = m.delta >= 0 ? "+" : "−";
-    return `<div class="corr">${dot}<b>${esc(m.name)}</b>${dir} · ${esc(
-      this._config.flap_name || t.flap
-    )} ${esc(formatTime(this._hass, this._language, m.time, true))} (${sign}${Math.round(
-      Math.abs(m.delta)
-    )} s)</div>`;
-  }
-
-  _renderActions(e) {
-    const t = this._t;
-    if (!this._config.show_actions || !e.ha_device_id) return "";
-    const pending = this._pending[e.event_id];
-    const notice = this._notice[e.event_id]
-      ? `<div class="notice">${esc(this._notice[e.event_id])}</div>`
-      : "";
-    if (pending === "confirm-wrong" || pending === "confirm-delete") {
-      const action = pending.slice(8);
-      return `<div class="confirm" data-event="${esc(e.event_id)}" data-action="${action}">
-        ${esc(action === "delete" ? t.confirm_delete : t.confirm_wrong)}
-        <div class="row"><button class="no">${esc(t.cancel)}</button>
-        <button class="yes" data-action="${action}">${esc(action === "delete" ? t.delete : t.wrong)}</button></div>
-      </div>${notice}`;
-    }
-    const busy = pending === "busy" ? "disabled" : "";
-    const btn = (action, icon, label, cls, pressed) =>
-      `<button class="act ${cls}" data-action="${action}" data-event="${esc(e.event_id)}" ${busy}
-         aria-label="${esc(label)}"${pressed === undefined ? "" : ` aria-pressed="${pressed}"`}
-         ${pressed ? `title="${esc(t.unrate)}"` : ""}>
-         <span class="circle"><ha-icon icon="${icon}"></ha-icon></span>${esc(label)}</button>`;
-    return `<div class="actions">
-      ${btn("wrong", "mdi:close", t.wrong, e.rating === "incorrect" ? "on-wrong" : "", e.rating === "incorrect")}
-      ${btn("right", "mdi:check", t.right, e.rating === "correct" ? "on-right" : "", e.rating === "correct")}
-      ${btn("delete", "mdi:delete-outline", t.delete, "")}
-    </div>${notice}`;
+  // What the shared event renderers need from this card
+  _view() {
+    return { t: this._t, hass: this._hass, language: this._language, config: this._config };
   }
 
   _renderEvent(e) {
     const t = this._t;
-    // Title like the app: by group ("early" is "No prey detected" there)
-    const group = e.group || "undecidable";
-    const color = COLORS[group] || "var(--secondary-text-color)";
-    const icon = ICONS[group] || "mdi:cat";
-    const label = t[group] || group;
+    const { label } = eventLabel(t, e);
     const when = e.time ? formatTime(this._hass, this._language, e.time, false) : "";
     const st = this._frameState(e);
+    const view = this._view();
     return `
       <div class="ev">
         <div class="media${st.paused ? " paused" : ""}" data-event="${esc(e.event_id)}"
@@ -928,11 +978,9 @@ class ZeroMouseEventsCard extends HTMLElement {
           <span class="count"></span>
         </div>
         <div class="info">
-          <div class="title"><ha-icon icon="${icon}" style="color:${color}"></ha-icon>
-            <span>${esc(label)}</span></div>
-          <div class="meta">${esc(e.device_name)} | ${esc(when)}</div>
-          ${this._renderMatch(e)}
-          ${this._renderActions(e)}
+          ${renderEventHead(view, e)}
+          ${renderMatch(view, e)}
+          ${renderActions(view, e, this._pending[e.event_id], this._notice[e.event_id])}
         </div>
       </div>`;
   }
@@ -1007,6 +1055,7 @@ class ZeroMouseEventsCard extends HTMLElement {
  *     name: Tiger
  *     icon: /local/zeromouse/tiger-{class}.webp   # optional
  * unknown_icon: /local/zeromouse/unknown.webp     # optional
+ * marker_click: dialog                            # or none
  */
 const TL_CLASSES = ["clean", "prey", "undecidable"];
 const TL_COLORS = { clean: "#4cae2c", prey: "#e3161b", undecidable: "#f98407" };
@@ -1081,6 +1130,11 @@ class ZeroMouseTimelineCard extends HTMLElement {
       night_start: 22,
       night_end: 6,
       note: hasCats ? text.note : "",
+      // A click on a marker opens the event with its pictures
+      marker_click: "dialog",
+      fps: 2,
+      show_actions: true,
+      confirm: true,
       ...this._userConfig,
     };
   }
@@ -1105,6 +1159,8 @@ class ZeroMouseTimelineCard extends HTMLElement {
 
   disconnectedCallback() {
     clearTimeout(this._midnightTimer);
+    // Home Assistant detaches cards on view changes: do not leave a dialog behind
+    if (this._dialog?.open) this._dialog.close();
   }
 
   // A new day needs a new row (and moves the time window): reload after midnight
@@ -1308,10 +1364,13 @@ class ZeroMouseTimelineCard extends HTMLElement {
         cat,
         title: `${name} · ${label} · ${p.date} ${p.hm}${how}`,
         t,
+        e,
       });
     }
     // Draw older first so newer events end up on top
     marks.sort((a, b) => a.t - b.t);
+    // The dialog's previous / next follow the markers in time
+    this._order = marks.map((m) => m.e);
 
     const o = [];
     o.push(`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cfg.title)}">`);
@@ -1359,9 +1418,15 @@ class ZeroMouseTimelineCard extends HTMLElement {
       o.push(`<text x="${x(h)}" y="${MT + days.length * ROW_H + 22}" text-anchor="middle" class="ink2" font-size="13">${String(h).padStart(2, "0")}</text>`);
     }
     o.push(`<text x="${ML + plotW / 2}" y="${H - 6}" text-anchor="middle" class="ink2" font-size="13">${esc(this._t.time)}</text>`);
-    for (const m of marks) {
-      o.push(`<g class="mark"><title>${esc(m.title)}</title>${this._marker(m.cat, m.cls, m.cx, m.cy, ICON)}</g>`);
-    }
+    const clickable = cfg.marker_click === "dialog";
+    marks.forEach((m, i) => {
+      // Clickable markers are buttons; the chart has one tab stop (see _rove)
+      const attrs = clickable
+        ? ` data-i="${i}" data-id="${esc(m.e.event_id)}" role="button" tabindex="-1" aria-label="${esc(m.title)}"`
+        : "";
+      const ring = clickable ? `<circle class="ring" cx="${m.cx}" cy="${m.cy}" r="${ICON / 2 + 3}"/>` : "";
+      o.push(`<g class="mark"${attrs}><title>${esc(m.title)}</title>${ring}${this._marker(m.cat, m.cls, m.cx, m.cy, ICON)}</g>`);
+    });
     o.push(`</svg>`);
     return o.join("");
   }
@@ -1369,9 +1434,20 @@ class ZeroMouseTimelineCard extends HTMLElement {
   _render() {
     if (!this._config) return;
     let body;
+    this._order = [];
     if (this._error) body = `<div class="msg">${esc(this._t.error)}: ${esc(this._error)}</div>`;
     else if (!this._events) body = `<div class="msg">${esc(this._t.loading)}</div>`;
     else body = this._svg();
+    if (!this._body) this._build();
+    // Only the chart is redrawn: the dialog stays open across reloads
+    const focused = this.shadowRoot.activeElement?.closest?.(".mark[data-id]")?.dataset.id;
+    this._body.innerHTML = body;
+    const active = this._rove();
+    if (focused && active?.dataset.id === focused) active.focus({ preventScroll: true });
+    if (this._dlg) this._syncDialog();
+  }
+
+  _build() {
     this.shadowRoot.innerHTML = `
       <style>
         ha-card { padding: 8px; overflow: hidden; }
@@ -1387,9 +1463,373 @@ class ZeroMouseTimelineCard extends HTMLElement {
         .note { font-style: italic; }
         .mark { cursor: default; }
         .mark:hover { filter: drop-shadow(0 0 3px rgba(0,0,0,.5)); }
+        .mark[data-id] { cursor: pointer; }
+        .mark:focus { outline: none; }
+        .mark .ring { fill: none; stroke: var(--primary-color); stroke-width: 3; opacity: 0; }
+        .mark:focus-visible .ring { opacity: 1; }
         .msg { color: var(--secondary-text-color); padding: 16px; }
+${EVENT_CSS}
+        dialog { padding: 0; border: none; border-radius: 16px; width: min(560px, 94vw);
+                 max-height: 94vh; overflow: auto; color: var(--primary-text-color);
+                 background: var(--card-background-color, #fff);
+                 font-family: var(--ha-font-family-body, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+                 box-shadow: 0 8px 32px rgba(0,0,0,.4); }
+        dialog::backdrop { background: rgba(0,0,0,.6); }
+        .dlg { position: relative; }
+        .close { position: absolute; top: 8px; right: 8px; z-index: 1; width: 40px; height: 40px;
+                 border-radius: 50%; border: none; background: rgba(0,0,0,.55); color: #fff;
+                 cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .media { position: relative; aspect-ratio: 4 / 3; background: #000; cursor: pointer; }
+        .media:focus-visible { outline: 3px solid var(--primary-color); outline-offset: -3px; }
+        .media img { width: 100%; height: 100%; object-fit: contain; display: block;
+                     opacity: 0; transition: opacity .2s; }
+        .media img.ready { opacity: 1; }
+        .info { padding: 14px 16px 4px; }
+        .dlg .act .circle, .dlg .confirm button:not(.yes) { background: var(--secondary-background-color, #eee); }
+        .nav { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+               margin-top: 12px; padding: 12px 16px 16px; border-top: 1px solid var(--divider-color, #e5e4e0); }
+        .nav button { border: 1px solid var(--divider-color, #e5e4e0); background: none; border-radius: 10px;
+                      padding: 8px 12px; min-width: 44px; min-height: 40px; cursor: pointer; white-space: nowrap; }
+        .nav button:disabled { opacity: .4; cursor: default; }
+        .pos { color: var(--secondary-text-color); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        /* Phones: arrows only (the buttons keep their names for screen readers) */
+        @media (max-width: 480px) { .nav .lbl { display: none; } .nav button { font-size: 20px; padding: 4px 16px; } }
       </style>
-      <ha-card>${body}</ha-card>`;
+      <ha-card><div class="body"></div></ha-card>
+      <dialog></dialog>`;
+    this._body = this.shadowRoot.querySelector(".body");
+    this._dialog = this.shadowRoot.querySelector("dialog");
+    this._blobs = new Map(); // picture url -> object URL, while the dialog is open
+    this._body.addEventListener("click", (ev) => {
+      const mark = this._markOf(ev);
+      if (mark) this._openEvent(mark);
+    });
+    this._body.addEventListener("keydown", (ev) => this._markKey(ev));
+    this._body.addEventListener("focusin", (ev) => {
+      const mark = this._markOf(ev);
+      if (mark) this._rove(mark.dataset.id);
+    });
+    // A click on the backdrop lands on the dialog itself (it has no padding)
+    this._dialog.addEventListener("click", (ev) => {
+      if (ev.target === this._dialog) this._dialog.close();
+    });
+    this._dialog.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+        ev.preventDefault();
+        this._move(ev.key === "ArrowLeft" ? -1 : 1);
+      }
+    });
+    this._dialog.addEventListener("close", () => this._dialogClosed());
+  }
+
+  _markOf(ev) {
+    return ev.target.closest?.(".mark[data-id]") || null;
+  }
+
+  // The chart has one tab stop: the active marker (the newest until another one
+  // gets the focus); arrow keys move between markers
+  _rove(id) {
+    const marks = [...this._body.querySelectorAll(".mark[data-id]")];
+    if (!marks.length) return null;
+    if (id) this._activeId = id;
+    let active = marks.find((m) => m.dataset.id === this._activeId);
+    if (!active) {
+      active = marks[marks.length - 1];
+      this._activeId = active.dataset.id;
+    }
+    for (const m of marks) m.setAttribute("tabindex", m === active ? "0" : "-1");
+    return active;
+  }
+
+  _markKey(ev) {
+    const mark = this._markOf(ev);
+    if (!mark) return;
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      this._openEvent(mark);
+      return;
+    }
+    const marks = [...this._body.querySelectorAll(".mark[data-id]")];
+    const i = marks.indexOf(mark);
+    const next = { ArrowLeft: marks[i - 1], ArrowRight: marks[i + 1], Home: marks[0], End: marks[marks.length - 1] }[ev.key];
+    if (!(ev.key in { ArrowLeft: 1, ArrowRight: 1, Home: 1, End: 1 })) return;
+    ev.preventDefault();
+    if (next) {
+      this._rove(next.dataset.id);
+      next.focus();
+    }
+  }
+
+  // What the shared event renderers need from this card
+  _view() {
+    return { t: this._labels, hass: this._hass, language: this._language, config: this._config };
+  }
+
+  _openEvent(mark) {
+    const e = this._order[+mark.dataset.i];
+    if (!e) return;
+    this._setEvent(e);
+    if (!this._dialog.open) this._dialog.showModal();
+    this._startPlayer();
+    this._loadFrames();
+  }
+
+  // Show an event in the dialog, with its own pictures
+  _setEvent(e) {
+    const { order, start } = frameOrder(e);
+    this._dlg = {
+      e,
+      key: JSON.stringify([order, e.title_image]),
+      urls: order.map((idx) => imageUrl(e, idx)),
+      slots: new Array(order.length).fill(null),
+      pos: start,
+      paused: !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+      pending: null,
+      notice: null,
+    };
+    this._activeId = e.event_id;
+    this._renderDialog();
+  }
+
+  // After a reload: show the same event with its current data
+  _syncDialog() {
+    const d = this._dlg;
+    const fresh = this._order.find((x) => x.event_id === d.e.event_id);
+    if (fresh && fresh !== d.e) {
+      const { order } = frameOrder(fresh);
+      if (JSON.stringify([order, fresh.title_image]) !== d.key) {
+        // More pictures arrived (the event was still being uploaded)
+        this._setEvent(fresh);
+        this._loadFrames();
+        return;
+      }
+      d.e = fresh;
+    }
+    this._renderDialog();
+  }
+
+  // Previous and next marker of an event, also if it left the chart meanwhile
+  _neighbors(e) {
+    const list = this._order;
+    const i = list.findIndex((x) => x.event_id === e.event_id);
+    if (i >= 0) return { i, prev: list[i - 1] || null, next: list[i + 1] || null };
+    const t = Date.parse(e.time);
+    const after = list.findIndex((x) => Date.parse(x.time) > t);
+    if (after < 0) return { i, prev: list[list.length - 1] || null, next: null };
+    return { i, prev: list[after - 1] || null, next: list[after] };
+  }
+
+  _move(delta) {
+    if (!this._dlg) return;
+    const { prev, next } = this._neighbors(this._dlg.e);
+    const target = delta < 0 ? prev : next;
+    if (!target) return;
+    this._setEvent(target);
+    this._loadFrames();
+  }
+
+  async _loadFrames() {
+    const d = this._dlg;
+    // Title picture first, then the others in order
+    const order = [d.pos, ...d.urls.keys()].filter((k, i, all) => all.indexOf(k) === i);
+    for (const k of order) {
+      if (this._dlg !== d) return;
+      try {
+        d.slots[k] = await this._blob(d.urls[k]);
+        if (this._dlg === d && k === d.pos) this._showFrame();
+      } catch (err) {
+        // Picture not available (yet): the animation skips it
+      }
+    }
+  }
+
+  async _blob(url) {
+    if (this._blobs.has(url)) {
+      const cached = this._blobs.get(url);
+      this._blobs.delete(url);
+      this._blobs.set(url, cached);
+      return cached;
+    }
+    const resp = await this._hass.fetchWithAuth(url);
+    if (!resp.ok) throw new Error(`${resp.status}`);
+    const obj = URL.createObjectURL(await resp.blob());
+    if (!this._dialog.open) {
+      URL.revokeObjectURL(obj);
+      throw new Error("closed");
+    }
+    this._blobs.set(url, obj);
+    // Keep the pictures of the last few events, for going back and forth
+    while (this._blobs.size > 40) {
+      const [oldUrl, oldObj] = this._blobs.entries().next().value;
+      URL.revokeObjectURL(oldObj);
+      this._blobs.delete(oldUrl);
+    }
+    return obj;
+  }
+
+  _startPlayer() {
+    clearInterval(this._player);
+    const interval = Math.max(100, 1000 / (Number(this._config.fps) || 2));
+    this._player = setInterval(() => {
+      const d = this._dlg;
+      if (!d || d.paused || d.slots.filter(Boolean).length < 2) return;
+      do {
+        d.pos = (d.pos + 1) % d.slots.length;
+      } while (!d.slots[d.pos]);
+      this._showFrame();
+    }, interval);
+  }
+
+  _showFrame() {
+    const d = this._dlg;
+    const media = this._dialog.querySelector(".media");
+    const url = d?.slots[d.pos];
+    if (!media || !url) return;
+    const img = media.querySelector("img");
+    if (img.src !== url) img.src = url;
+    img.classList.add("ready");
+    media.querySelector(".count").textContent = `${d.pos + 1}/${d.slots.length}`;
+  }
+
+  // Key of the focused control in the dialog, to keep the focus on re-render
+  _dialogFocusKey() {
+    const el = this.shadowRoot.activeElement;
+    if (!el || !this._dialog.contains(el)) return null;
+    if (el.classList.contains("act")) return `.act[data-action="${el.dataset.action}"]`;
+    return ["close", "media", "prev", "next", "no", "yes"]
+      .filter((c) => el.classList.contains(c))
+      .map((c) => `.${c}`)[0] || null;
+  }
+
+  _renderDialog() {
+    const d = this._dlg;
+    const t = this._labels;
+    const e = d.e;
+    const focus = this._dlgFocus || this._dialogFocusKey();
+    this._dlgFocus = null;
+    const { label } = eventLabel(t, e);
+    const when = e.time ? formatTime(this._hass, this._language, e.time, false) : "";
+    const { i, prev, next } = this._neighbors(e);
+    const view = this._view();
+    this._dialog.setAttribute("aria-label", `${label}, ${when}`);
+    this._dialog.innerHTML = `
+      <div class="dlg">
+        <button class="close" aria-label="${esc(t.close)}" title="${esc(t.close)}">
+          <ha-icon icon="mdi:close"></ha-icon></button>
+        <div class="media${d.paused ? " paused" : ""}" role="button" tabindex="0" aria-pressed="${d.paused}"
+             aria-label="${esc(`${label}, ${when}: ${t.pause}`)}">
+          <img alt="${esc(label)}">
+          ${e.is_favorite ? `<ha-icon class="fav" icon="mdi:heart"></ha-icon>` : ""}
+          <span class="count"></span>
+        </div>
+        <div class="info">
+          ${renderEventHead(view, e)}
+          ${renderMatch(view, e)}
+          ${renderActions(view, e, d.pending, d.notice)}
+        </div>
+        <div class="nav">
+          <button class="prev" aria-label="${esc(t.prev_event)}" title="${esc(t.prev_event)}" ${prev ? "" : "disabled"}>
+            ‹<span class="lbl"> ${esc(t.prev_event)}</span></button>
+          <span class="pos">${i >= 0 ? `${i + 1} / ${this._order.length}` : ""}</span>
+          <button class="next" aria-label="${esc(t.next_event)}" title="${esc(t.next_event)}" ${next ? "" : "disabled"}>
+            <span class="lbl">${esc(t.next_event)} </span>›</button>
+        </div>
+      </div>`;
+    this._bindDialog();
+    this._showFrame();
+    if (!this._dialog.open || !focus) return;
+    const target = this._dialog.querySelector(focus);
+    if (target && !target.disabled) target.focus({ preventScroll: true });
+    // A navigation button that ran out keeps the focus in the dialog
+    else if (focus === ".prev" || focus === ".next") this._dialog.querySelector(".close").focus();
+  }
+
+  _bindDialog() {
+    const root = this._dialog;
+    root.querySelector(".close").addEventListener("click", () => root.close());
+    const media = root.querySelector(".media");
+    const toggle = () => {
+      const d = this._dlg;
+      d.paused = !d.paused;
+      media.classList.toggle("paused", d.paused);
+      media.setAttribute("aria-pressed", String(d.paused));
+    };
+    media.addEventListener("click", toggle);
+    media.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        toggle();
+      }
+    });
+    root.querySelector(".prev").addEventListener("click", () => this._move(-1));
+    root.querySelector(".next").addEventListener("click", () => this._move(1));
+    for (const btn of root.querySelectorAll(".act")) {
+      btn.addEventListener("click", () => this._dialogAct(btn.dataset.action));
+    }
+    const confirm = root.querySelector(".confirm");
+    if (confirm) {
+      confirm.querySelector(".no").addEventListener("click", () => {
+        this._dlg.pending = null;
+        this._dlgFocus = `.act[data-action="${confirm.dataset.action}"]`;
+        this._renderDialog();
+      });
+      confirm.querySelector(".yes").addEventListener("click", () => this._dialogAct(confirm.dataset.action));
+    }
+  }
+
+  async _dialogAct(action) {
+    const d = this._dlg;
+    const e = d.e;
+    const { rating, confirm } = actionPlan(e, action);
+    if (this._config.confirm !== false && confirm && d.pending !== `confirm-${action}`) {
+      d.pending = `confirm-${action}`;
+      // Start on "cancel": a second Enter must not delete or report
+      this._dlgFocus = ".no";
+      this._renderDialog();
+      return;
+    }
+    d.pending = "busy";
+    this._renderDialog();
+    try {
+      await runAction(this._hass, e, action, rating);
+      d.notice = null;
+    } catch (err) {
+      console.error("zeromouse-timeline-card", err);
+      d.notice = `${this._labels.failed}: ${err.message || err}`;
+    }
+    d.pending = null;
+    if (this._dlg !== d) return;
+    if (action === "delete" && !d.notice) {
+      const { prev, next } = this._neighbors(e);
+      this._events = this._events.filter((x) => x.event_id !== e.event_id);
+      this._render();
+      const target = next || prev;
+      if (!target) {
+        this._dialog.close();
+        return;
+      }
+      this._dlgFocus = ".media";
+      this._setEvent(target);
+      this._loadFrames();
+      return;
+    }
+    this._dlgFocus = `.act[data-action="${action}"]`;
+    this._renderDialog();
+  }
+
+  _dialogClosed() {
+    clearInterval(this._player);
+    this._player = null;
+    const id = this._dlg?.e.event_id;
+    this._dlg = null;
+    this._dialog.innerHTML = "";
+    for (const obj of this._blobs.values()) URL.revokeObjectURL(obj);
+    this._blobs.clear();
+    // Back to the marker of the event shown last
+    if (id && this.isConnected) {
+      const mark = this._rove(id);
+      if (mark?.dataset.id === id) mark.focus({ preventScroll: true });
+    }
   }
 }
 
@@ -1417,5 +1857,5 @@ window.customCards.push({
 window.customCards.push({
   type: "zeromouse-timeline-card",
   name: "ZeroMOUSE timeline",
-  description: "Events per day with the cat (cat flap / ZeroMOUSE) and the prey result",
+  description: "Events per day with the cat and the prey result; click a marker for its pictures",
 });

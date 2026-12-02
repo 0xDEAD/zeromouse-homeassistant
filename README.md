@@ -77,7 +77,8 @@ cat and the* Wrong / Right / Delete *buttons. The Halloween frames are added by 
   are untested), with plain door or vibration sensors on flaps without connectivity
   (untested), or with ZeroMOUSE's own face detection.
 - **Dashboard cards**: an event gallery with the app's filters and unlimited
-  "load more", and a timeline of the last days.
+  "load more", and a timeline of the last days whose markers open the event with its
+  pictures.
 - Diagnostics, German and English translations.
 
 ## Supported devices and cat flaps
@@ -355,10 +356,22 @@ night_end: 6
 note: ""              # optional: replace or hide the explanatory note
 window_before: 60     # optional matching window in seconds (0–3600)
 window_after: 180
+marker_click: dialog  # dialog (default) or none
+fps: 2                # pictures per second in the dialog
+show_actions: true    # wrong / right / delete buttons in the dialog
+confirm: true         # ask before "wrong" and "delete"
 ```
 
 Without `icon` a cat is shown as a coloured circle with its initial. Own round pictures
 (for example 96 × 96 px WebP or PNG) go into `<config>/www/zeromouse/`.
+
+A click on a marker opens the event in a dialog, like a tile of the gallery: the
+animated pictures, the result, device and time, the matched cat or flap passage and the
+*Wrong*, *Right* and *Delete* buttons. *Previous* and *Next* (or the arrow keys) step
+through the events of the chart in time order. The markers can also be reached with the
+keyboard: Tab goes to the chart, the arrow keys move between the markers, and Enter or
+Space opens one. Escape closes the dialog. With `marker_click: none` the markers only
+show their tooltips, as before 0.5.0.
 
 ## Matching events with your cat flap
 

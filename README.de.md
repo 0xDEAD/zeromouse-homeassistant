@@ -81,7 +81,8 @@ ZeroMOUSE selbst hinzu.*
   Klappen ohne Netzanbindung (ungetestet) oder mit der Gesichtserkennung von ZeroMOUSE
   selbst.
 - **Dashboard-Karten**: eine Ereignis-Galerie mit den Filtern der App und unbegrenztem
-  Nachladen sowie eine Zeitleiste der letzten Tage.
+  Nachladen sowie eine Zeitleiste der letzten Tage, deren Marker das Ereignis mit seinen
+  Bildern öffnen.
 - Diagnose, deutsche und englische Übersetzung.
 
 ## Unterstützte Geräte und Katzenklappen
@@ -361,10 +362,23 @@ night_end: 6
 note: ""              # optional: Hinweistext ersetzen oder ausblenden
 window_before: 60     # optionales Zeitfenster der Zuordnung in Sekunden (0–3600)
 window_after: 180
+marker_click: dialog  # dialog (Standard) oder none
+fps: 2                # Bilder pro Sekunde im Dialog
+show_actions: true    # Knöpfe Falsch / Richtig / Löschen im Dialog
+confirm: true         # vor „Falsch“ und „Löschen“ nachfragen
 ```
 
 Ohne `icon` erscheint eine Katze als farbiger Kreis mit ihrem Anfangsbuchstaben. Eigene
 runde Bilder (etwa 96 × 96 px, WebP oder PNG) gehören nach `<config>/www/zeromouse/`.
+
+Ein Klick auf einen Marker öffnet das Ereignis in einem Dialog, wie eine Kachel der
+Galerie: die animierten Bilder, das Ergebnis, Gerät und Zeit, die zugeordnete Katze oder
+der Klappen-Durchgang und die Knöpfe *Falsch*, *Richtig* und *Löschen*. *Vorheriges* und
+*Nächstes* (oder die Pfeiltasten) blättern zeitlich durch die Ereignisse der Zeitleiste.
+Die Marker sind auch per Tastatur erreichbar: Tab springt in die Zeitleiste, die
+Pfeiltasten wechseln zwischen den Markern, Enter oder Leertaste öffnet einen. Escape
+schließt den Dialog. Mit `marker_click: none` zeigen die Marker wie vor 0.5.0 nur ihre
+Tooltips.
 
 ## Ereignisse mit der Katzenklappe verknüpfen
 

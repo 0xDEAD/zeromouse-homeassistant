@@ -5,10 +5,30 @@ All notable changes to this project. The version matches `version` in
 (`vX.Y.Z`). 0.4.0 is the first public release; 0.1.0 to 0.3.0 were private test
 versions without releases.
 
-## Unreleased
+## 0.5.0 – 2026-12-02
+
+### Added
+- Timeline card: a click on a marker opens the event in a dialog, like a tile of the
+  gallery, with the animated pictures, the matched cat, the *Wrong*, *Right* and *Delete*
+  buttons and *Previous*/*Next* through the events of the chart
+  ([#1](https://github.com/JoergWall/zeromouse-homeassistant/issues/1), thanks to
+  @philippsandhaus for the idea). The markers can be reached and opened with the
+  keyboard. New options `marker_click` (`dialog` or `none`), `fps`, `show_actions` and
+  `confirm`.
+
+### Changed
+- The gallery and the timeline dialog share the code that shows an event, so both look
+  and behave the same.
 
 ### Documentation
 - Screenshots of both dashboard cards in the README.
+
+### Tested
+- Home Assistant 2026.10.4: full test suite (the Python part is unchanged since 0.4.1).
+- The dialog in Chrome with 27 automated checks (mouse, keyboard, rating, deleting,
+  errors, reloading while open), at phone width and with a dark theme, and on a real
+  Home Assistant 2026.10.4 dashboard.
+- The gallery looks the same as in 0.4.1.
 
 ## 0.4.1 – 2026-11-04
 
