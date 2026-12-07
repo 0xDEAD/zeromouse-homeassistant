@@ -89,7 +89,7 @@ cat and the* Wrong / Right / Delete *buttons. The Halloween frames are added by 
 |---|---|
 | ZeroMOUSE 2.0 (firmware 0.17.x, EU cloud, app 1.14.x) | Tested |
 | Other ZeroMOUSE devices that use the ZeroMOUSE app | Expected to work, not tested |
-| ZeroMOUSE Cat Flap (the manufacturer's own flap) | Unknown, not tested |
+| ZeroMOUSE Cat Flap (the manufacturer's own flap, app 1.14.x) | Tested |
 
 Settings the device does not support are still shown, because the cloud API does not
 report device capabilities.
